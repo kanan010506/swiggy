@@ -13,9 +13,9 @@ export function computeOrderSplit(
   const itemsByStudent = new Map<string, typeof order.items>();
 
   for (const item of order.items) {
-    const list = itemsByStudent.get(item.addedByStudentId) ?? [];
+    const list = itemsByStudent.get(item.addedBy) ?? [];
     list.push(item);
-    itemsByStudent.set(item.addedByStudentId, list);
+    itemsByStudent.set(item.addedBy, list);
   }
 
   const participantIds = Array.from(itemsByStudent.keys());

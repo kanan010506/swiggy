@@ -3,10 +3,12 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Lock,
   MapPin,
   Minus,
   Plus,
   Sparkles,
+  Trash2,
   Users,
   Zap,
 } from 'lucide-react';
@@ -20,6 +22,7 @@ interface SharedCartScreenProps {
   onBack: () => void;
   onAddItem: (item: MenuItemDto) => void;
   onUpdateQty: (cartItemId: string, delta: number) => void;
+  onRemoveItem: (cartItemId: string) => void;
   onProceedToSplit: () => void;
 }
 
@@ -29,12 +32,15 @@ export function SharedCartScreen({
   onBack,
   onAddItem,
   onUpdateQty,
+  onRemoveItem,
   onProceedToSplit,
 }: SharedCartScreenProps) {
   const [menu, setMenu] = useState<MenuItemDto[]>([]);
   const [loadingMenu, setLoadingMenu] = useState(true);
   const [menuSource, setMenuSource] = useState<'live' | 'mock'>('mock');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const isHost = order.creatorStudentId === currentStudent.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -184,6 +190,11 @@ export function SharedCartScreen({
           </h2>
           <span className="text-[11px] font-medium text-slate-500">
             Adding as <strong className="text-slate-800">{currentStudent.name.split(' ')[0]}</strong>
+            {isHost && (
+              <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-[#FF5200]">
+                Host
+              </span>
+            )}
           </span>
         </div>
 
@@ -194,60 +205,125 @@ export function SharedCartScreen({
         ) : (
           <ul className="mt-3 divide-y divide-slate-100">
             {order.items.map((item) => {
-              const isMine = item.addedByStudentId === currentStudent.id;
+              const isMine = item.addedBy === currentStudent.id;
+              const isConfirming = confirmRemoveId === item.id;
               return (
                 <li
                   key={item.id}
-                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  className="py-2.5 first:pt-0 last:pb-0"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`inline-block h-2.5 w-2.5 shrink-0 rounded-xs border ${
-                          item.isVeg
-                            ? 'border-emerald-600 bg-emerald-500'
-                            : 'border-rose-600 bg-rose-500'
-                        }`}
-                      />
-                      <p className="truncate text-xs font-bold text-slate-900">
-                        {item.name}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-block h-2.5 w-2.5 shrink-0 rounded-xs border ${
+                            item.isVeg
+                              ? 'border-emerald-600 bg-emerald-500'
+                              : 'border-rose-600 bg-rose-500'
+                          }`}
+                        />
+                        <p className="truncate text-xs font-bold text-slate-900">
+                          {item.name}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Added by{' '}
+                        <span className={isMine ? 'font-bold text-[#FF5200]' : 'font-semibold text-slate-700'}>
+                          {isMine ? 'You' : item.addedByName.split(' ')[0]}
+                        </span>{' '}
+                        · ₹{item.price} each
                       </p>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      Added by{' '}
-                      <span className={isMine ? 'font-bold text-[#FF5200]' : 'font-semibold text-slate-700'}>
-                        {isMine ? 'You' : item.addedByName.split(' ')[0]}
-                      </span>{' '}
-                      · ₹{item.price} each
-                    </p>
+
+                    <div className="flex items-center gap-2">
+                      {isMine ? (
+                        <div className="flex items-center gap-1">
+                          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50">
+                            <button
+                              type="button"
+                              aria-label={`Decrease ${item.name}`}
+                              onClick={() => onUpdateQty(item.id, -1)}
+                              className="p-1.5 text-slate-600 hover:text-[#FF5200]"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <span className="min-w-[20px] text-center text-xs font-bold text-slate-900">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Increase ${item.name}`}
+                              onClick={() => onUpdateQty(item.id, 1)}
+                              className="p-1.5 text-slate-600 hover:text-[#FF5200]"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.name}`}
+                            title="Remove your item"
+                            onClick={() => onRemoveItem(item.id)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            title={`Added by ${item.addedByName}`}
+                            aria-label={`Added by ${item.addedByName}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600"
+                          >
+                            <Lock className="h-3 w-3 text-slate-400" />
+                            Qty {item.quantity}
+                          </span>
+                          {isHost && !isConfirming && (
+                            <button
+                              type="button"
+                              aria-label={`Host remove ${item.name}`}
+                              title={`Host: Remove ${item.addedByName}'s item`}
+                              onClick={() => setConfirmRemoveId(item.id)}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      <span className="w-12 text-right text-xs font-bold text-slate-900">
+                        ₹{item.price * item.quantity}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50">
-                      <button
-                        type="button"
-                        aria-label={`Decrease ${item.name}`}
-                        onClick={() => onUpdateQty(item.id, -1)}
-                        className="p-1.5 text-slate-600 hover:text-[#FF5200]"
-                      >
-                        <Minus className="h-3 w-3" />
-                      </button>
-                      <span className="min-w-[20px] text-center text-xs font-bold text-slate-900">
-                        {item.quantity}
+                  {isHost && !isMine && isConfirming && (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px]">
+                      <span className="font-semibold text-rose-900">
+                        Remove {item.addedByName.split(' ')[0]}&apos;s {item.name}?
                       </span>
-                      <button
-                        type="button"
-                        aria-label={`Increase ${item.name}`}
-                        onClick={() => onUpdateQty(item.id, 1)}
-                        className="p-1.5 text-slate-600 hover:text-[#FF5200]"
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveId(null)}
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmRemoveId(null);
+                            onRemoveItem(item.id);
+                          }}
+                          className="rounded-lg bg-rose-600 px-2 py-1 font-bold text-white hover:bg-rose-700"
+                        >
+                          Confirm Remove
+                        </button>
+                      </div>
                     </div>
-                    <span className="w-12 text-right text-xs font-bold text-slate-900">
-                      ₹{item.price * item.quantity}
-                    </span>
-                  </div>
+                  )}
                 </li>
               );
             })}

@@ -179,7 +179,7 @@ export const localSquadStore: SquadStore = {
       : [...order.memberIds, student.id];
 
     const existingItemIdx = order.items.findIndex(
-      (ci) => ci.itemId === item.itemId && ci.addedByStudentId === student.id,
+      (ci) => ci.itemId === item.itemId && ci.addedBy === student.id,
     );
 
     const updatedItems = [...order.items];
@@ -197,7 +197,7 @@ export const localSquadStore: SquadStore = {
         price: item.price,
         quantity: 1,
         isVeg: item.isVeg,
-        addedByStudentId: student.id,
+        addedBy: student.id,
         addedByName: student.name,
         addedAt: Date.now(),
       });
@@ -220,11 +220,11 @@ export const localSquadStore: SquadStore = {
     return nextOrder;
   },
 
-  updateItemQty(
+  updateItem(
     orderId: string,
     cartItemId: string,
     delta: number,
-    actor: Student,
+    currentStudent: Student,
   ): SquadOrder {
     const orders = loadOrders();
     const idx = orders.findIndex((o) => o.id === orderId);
@@ -232,6 +232,16 @@ export const localSquadStore: SquadStore = {
 
     const order = orders[idx];
     if (order.status !== 'open') return order;
+
+    const targetItem = order.items.find((ci) => ci.id === cartItemId);
+    if (!targetItem) throw new Error('Cart item not found');
+
+    // Ownership check enforced in data layer
+    if (targetItem.addedBy !== currentStudent.id) {
+      throw new Error(
+        `Permission denied: ${targetItem.addedByName} owns this item.`,
+      );
+    }
 
     const prevSubtotal = getSubtotal(order);
     const updatedItems = order.items
@@ -250,8 +260,47 @@ export const localSquadStore: SquadStore = {
       nextOrder.closerStudentId = undefined;
       nextOrder.closerStudentName = undefined;
     } else if (prevSubtotal < order.minOrderAmount && nextSubtotal >= order.minOrderAmount) {
-      nextOrder.closerStudentId = actor.id;
-      nextOrder.closerStudentName = actor.name;
+      nextOrder.closerStudentId = currentStudent.id;
+      nextOrder.closerStudentName = currentStudent.name;
+    }
+
+    orders[idx] = nextOrder;
+    saveOrders(orders);
+    return nextOrder;
+  },
+
+  removeItem(
+    orderId: string,
+    cartItemId: string,
+    currentStudent: Student,
+  ): SquadOrder {
+    const orders = loadOrders();
+    const idx = orders.findIndex((o) => o.id === orderId);
+    if (idx === -1) throw new Error('Order not found');
+
+    const order = orders[idx];
+    if (order.status !== 'open') return order;
+
+    const targetItem = order.items.find((ci) => ci.id === cartItemId);
+    if (!targetItem) throw new Error('Cart item not found');
+
+    const isOwner = targetItem.addedBy === currentStudent.id;
+    const isHost = order.creatorStudentId === currentStudent.id;
+    if (!isOwner && !isHost) {
+      throw new Error(
+        'Permission denied: only the item owner or squad host can remove this item.',
+      );
+    }
+
+    const updatedItems = order.items.filter((ci) => ci.id !== cartItemId);
+    const nextOrder: SquadOrder = {
+      ...order,
+      items: updatedItems,
+    };
+
+    if (getSubtotal(nextOrder) < order.minOrderAmount) {
+      nextOrder.closerStudentId = undefined;
+      nextOrder.closerStudentName = undefined;
     }
 
     orders[idx] = nextOrder;
@@ -268,7 +317,7 @@ export const localSquadStore: SquadStore = {
     if (order.status !== 'open') return order;
 
     const participantIds = Array.from(
-      new Set(order.items.map((i) => i.addedByStudentId)),
+      new Set(order.items.map((i) => i.addedBy)),
     );
     const codes: Record<string, string> = {};
     participantIds.forEach((sid) => {

@@ -1,3 +1,5 @@
+import { MOCK_MENUS, MOCK_RESTAURANTS } from '../../server/mockData';
+
 export interface McpStatus {
   connected: boolean;
   mode: 'live' | 'mock';
@@ -51,22 +53,42 @@ export async function fetchRestaurants(
   addressId: string,
   query = '',
 ): Promise<{ source: 'live' | 'mock'; restaurants: RestaurantDto[] }> {
-  const params = new URLSearchParams({ addressId, query });
-  const res = await fetch(`/api/restaurants?${params.toString()}`);
-  if (!res.ok) throw new Error('Failed to load restaurants');
-  return (await res.json()) as { source: 'live' | 'mock'; restaurants: RestaurantDto[] };
+  try {
+    const params = new URLSearchParams({ addressId, query });
+    const res = await fetch(`/api/restaurants?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to load restaurants');
+    return (await res.json()) as { source: 'live' | 'mock'; restaurants: RestaurantDto[] };
+  } catch {
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? MOCK_RESTAURANTS.filter(
+          (r) =>
+            r.name.toLowerCase().includes(q) ||
+            r.cuisines.some((c) => c.toLowerCase().includes(q)),
+        )
+      : MOCK_RESTAURANTS;
+    return { source: 'mock', restaurants: filtered };
+  }
 }
 
 export async function fetchRestaurantMenu(
   restaurantId: string,
 ): Promise<{ source: 'live' | 'mock'; restaurant: RestaurantDto | null; items: MenuItemDto[] }> {
-  const res = await fetch(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
-  if (!res.ok) throw new Error('Failed to load menu');
-  return (await res.json()) as {
-    source: 'live' | 'mock';
-    restaurant: RestaurantDto | null;
-    items: MenuItemDto[];
-  };
+  try {
+    const res = await fetch(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
+    if (!res.ok) throw new Error('Failed to load menu');
+    return (await res.json()) as {
+      source: 'live' | 'mock';
+      restaurant: RestaurantDto | null;
+      items: MenuItemDto[];
+    };
+  } catch {
+    return {
+      source: 'mock',
+      restaurant: MOCK_RESTAURANTS.find((r) => r.id === restaurantId) ?? null,
+      items: MOCK_MENUS[restaurantId] ?? [],
+    };
+  }
 }
 
 export async function syncCartPreview(

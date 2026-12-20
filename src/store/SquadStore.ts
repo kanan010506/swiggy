@@ -19,11 +19,16 @@ export interface SquadStore {
   createOrder(input: CreateOrderInput): SquadOrder;
   joinOrder(orderId: string, studentId: string): SquadOrder;
   addItem(orderId: string, student: Student, item: AddItemInput): SquadOrder;
-  updateItemQty(
+  updateItem(
     orderId: string,
     cartItemId: string,
     delta: number,
-    actor: Student,
+    currentStudent: Student,
+  ): SquadOrder;
+  removeItem(
+    orderId: string,
+    cartItemId: string,
+    currentStudent: Student,
   ): SquadOrder;
   confirmOrder(orderId: string): SquadOrder;
   advanceOrderStatus(orderId: string): SquadOrder;

@@ -22,7 +22,7 @@ export interface CartItem {
   price: number;
   quantity: number;
   isVeg: boolean;
-  addedByStudentId: string;
+  addedBy: string;
   addedByName: string;
   addedAt: number;
 }

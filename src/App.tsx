@@ -142,10 +142,17 @@ export function App() {
               })
             }
             onUpdateQty={(cartItemId, delta) =>
-              squadStore.updateItemQty(
+              squadStore.updateItem(
                 activeOrder.id,
                 cartItemId,
                 delta,
+                currentStudent,
+              )
+            }
+            onRemoveItem={(cartItemId) =>
+              squadStore.removeItem(
+                activeOrder.id,
+                cartItemId,
                 currentStudent,
               )
             }

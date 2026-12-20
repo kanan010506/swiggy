@@ -7,19 +7,30 @@
 
 ## Assumptions Made
 1. **Hostels & Drop Points (TIET Patiala)**: Seeded 2 hostels — `Hostel J (Jaggi)` with drop point `Hostel J Main Gate` and `Hostel K (Kasturba)` with drop point `Hostel K Main Gate`.
-2. **Demo Students**: Seeded 4 students (`Aarav Sharma`, `Diya Verma`, `Kabir Singh`, `Mehak Kaur`) assignable via a top-bar dropdown. Each student belongs to a default hostel, and switching students switches the active hostel feed automatically (with an option to view/switch hostels).
-3. **Closer Bonus (DineCash)**: Whoever adds the item that pushes a squad order's subtotal from `< ₹200` to `>= ₹200` earns the **Closer Bonus** (+25 DineCash points), tracked per order and displayed with a badge in the cart, split screen, and confirmation screen.
-4. **Swiggy MCP Integration**:
-   - Backend uses `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport`) targeting `https://mcp.swiggy.com/food` with OAuth 2.1 + PKCE support (tokens kept server-side in memory / `.env` config).
-   - Because OAuth requires interactive phone + OTP login, if no valid server-side token is present or any MCP call fails, the backend immediately falls back to realistic TIET Patiala campus restaurant/menu mock data matching the Swiggy MCP response shape, returning `source: "mock"` vs `"live"`.
-   - **Hard Safety Limit**: `place_food_order` / checkout / cancel tools are NEVER registered or called. Order confirmation is 100% simulated.
-5. **Real-time Sync**: Implemented via `localStorage` + `BroadcastChannel("squadcart_sync_v1")` behind a clean `SquadStore` TypeScript interface in `src/store/`, so swapping in Supabase Realtime later only requires replacing the store implementation.
+2. **Demo Students**: Seeded 4 students (`Aarav Sharma`, `Diya Verma`, `Kabir Singh`, `Mehak Kaur`) assignable via a top-bar dropdown.
+3. **Closer Bonus (DineCash)**: Whoever adds the item that pushes a squad order's subtotal from `< ₹200` to `>= ₹200` earns the **Closer Bonus** (+25 DineCash points).
+4. **Item Ownership Rules**:
+   - Each `CartItem` stores `addedBy` (student ID) and `addedByName`.
+   - Only the owner (`item.addedBy === currentStudent.id`) can edit quantity (`+/-`) or remove their item directly.
+   - Other students see locked read-only rows (`Lock` icon + `Qty N` + tooltip `"Added by <name>"`).
+   - Same menu items added by different students remain separate lines so each student owns their own quantity.
+   - The squad host (`order.creatorStudentId === currentStudent.id`) can remove any item after an inline confirmation step (`Cancel` / `Confirm Remove`).
+   - Enforced in both `localSquadStore.updateItem` (owner-only) and `localSquadStore.removeItem` (owner or host) so rules cannot be bypassed from the UI and carry over to Supabase.
+5. **Swiggy MCP Integration**:
+   - Backend uses `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport`) targeting `https://mcp.swiggy.com/food` with OAuth 2.1 + PKCE support (tokens kept server-side).
+   - Automatic fallback to realistic TIET Patiala mock data (both server-side and client-side in `src/api/mcpClient.ts`) when OAuth is not connected.
+   - **Hard Safety Limit**: Checkout, order placement, payment, and cancellation tools are strictly blocked. Order confirmation is 100% simulated.
 
-## Log
-- [x] Initialized git repository and `.gitignore`
-- [ ] Scaffold Vite + React + TypeScript + Tailwind CSS frontend
-- [ ] Build Node/Express + `@modelcontextprotocol/sdk` backend with Swiggy Food MCP & mock fallback
-- [ ] Implement `SquadStore` interface (`localStorage` + `BroadcastChannel`) and seed data
-- [ ] Build 4 core screens (Hostel Feed, Shared Cart, Split & Pay, Confirmation & Tracking)
-- [ ] Test two-tab live sync and full flow in browser
-- [ ] Complete `README.md` with Supabase swap guide and 2-minute demo video script
+## Completed
+- [x] Initialized local git repository, `.gitignore`, and `.env.example`
+- [x] Scaffolded Vite + React + TypeScript + Tailwind CSS frontend (`#FF5200` Swiggy orange, mobile-first)
+- [x] Built Node/Express + `@modelcontextprotocol/sdk` backend (`server/`) with OAuth 2.1 PKCE and mock fallback
+- [x] Implemented `SquadStore` interface + `localSquadStore` (`localStorage` + `BroadcastChannel` live multi-tab sync)
+- [x] Built all 4 core screens (Hostel Feed, Shared Cart, Split & Pay, Confirmation & Tracking)
+- [x] Implemented and enforced item ownership rules in `SquadStore`, `localSquadStore`, and `SharedCartScreen`
+- [x] Verified `npm run build` and `npx tsc --noEmit -p tsconfig.node.json` pass with 0 errors
+- [x] Tested full two-tab flow + ownership rules in browser (`http://localhost:5173/`) with 0 console or network errors
+- [x] Wrote `README.md` with run steps, env variables, Supabase swap guide, and 2-minute demo video script
+
+## Blockers
+- None. Live Swiggy MCP OAuth requires interactive phone + OTP login, so local/demo runs default cleanly to mock mode as designed.
