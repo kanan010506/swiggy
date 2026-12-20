@@ -133,20 +133,3 @@ create policy "Demo full access on items" on public.items for all using (true) w
 ```
 
 ---
-
-## 2-Minute Demo Video Script
-
-**[0:00 – 0:20] The Problem**
-> "At TIET Patiala, late-night cravings hit hard—but most outlets on Swiggy have a ₹200 minimum for hostel delivery, while a solo student only wants a ₹75 Maggi or ₹30 chai. Asking 'anyone ordering?' in a 200-person WhatsApp group rarely works, so orders die. Meet **SquadCart**."
-
-**[0:20 – 0:45] Screen 1 — Hostel Feed (Profile 1: Riya, Hostel J)**
-> "Riya signs in with her phone number; SquadCart keeps only its SHA-256 student ID, name, and hostel profile. She sees the seeded demo orders in Hostel J and starts a squad of her own."
-
-**[0:45 – 1:20] Screen 2 — Two-Profile Live Sync & Item Ownership (Profile 2: Neel)**
-> "In a second browser profile, Neel signs in with a different phone number and joins Riya's squad. Both profiles sync live. Neel sees Riya's items as **locked**, adds his own items, and can edit only his own. When his item crosses the minimum, Neel earns the Closer Bonus; Riya, as host, can remove Neel's item only with a confirmation step."
-
-**[1:20 – 1:40] Screen 3 — Auto-Split & Pay**
-> "One tap to **Split & Pay**: SquadCart splits the delivery fee among the students who added items and shows each person's exact total."
-
-**[1:40 – 2:00] Screen 4 — One Drop & Gate PINs**
-> "Confirming simulates the group order safely. Everyone gets a single drop point—Hostel J Main Gate—a live delivery timeline, and their own 4-digit collection PIN so pickup at the gate is effortless. Built on Swiggy MCP with OAuth 2.1 + PKCE and instant mock fallback. That's SquadCart!"
