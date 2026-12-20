@@ -1,0 +1,87 @@
+export interface McpStatus {
+  connected: boolean;
+  mode: 'live' | 'mock';
+  mcpUrl?: string;
+  reason: string;
+}
+
+export interface RestaurantDto {
+  id: string;
+  name: string;
+  cuisines: string[];
+  rating: number;
+  deliveryTimeMins: number;
+  deliveryFee: number;
+  minOrderAmount: number;
+  availabilityStatus: 'OPEN' | 'CLOSED';
+  distanceKm: string;
+  promoTag?: string;
+}
+
+export interface MenuItemDto {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  isVeg: boolean;
+  isPopular?: boolean;
+}
+
+export async function getMcpStatus(): Promise<McpStatus> {
+  try {
+    const res = await fetch('/api/mcp/status');
+    if (!res.ok) throw new Error('Status fetch failed');
+    return (await res.json()) as McpStatus;
+  } catch {
+    return {
+      connected: false,
+      mode: 'mock',
+      reason: 'API offline — using local mock fallback',
+    };
+  }
+}
+
+export async function disconnectMcp(): Promise<McpStatus> {
+  const res = await fetch('/api/mcp/disconnect', { method: 'POST' });
+  return (await res.json()) as McpStatus;
+}
+
+export async function fetchRestaurants(
+  addressId: string,
+  query = '',
+): Promise<{ source: 'live' | 'mock'; restaurants: RestaurantDto[] }> {
+  const params = new URLSearchParams({ addressId, query });
+  const res = await fetch(`/api/restaurants?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to load restaurants');
+  return (await res.json()) as { source: 'live' | 'mock'; restaurants: RestaurantDto[] };
+}
+
+export async function fetchRestaurantMenu(
+  restaurantId: string,
+): Promise<{ source: 'live' | 'mock'; restaurant: RestaurantDto | null; items: MenuItemDto[] }> {
+  const res = await fetch(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
+  if (!res.ok) throw new Error('Failed to load menu');
+  return (await res.json()) as {
+    source: 'live' | 'mock';
+    restaurant: RestaurantDto | null;
+    items: MenuItemDto[];
+  };
+}
+
+export async function syncCartPreview(
+  restaurantId: string,
+  items: Array<{ itemId: string; quantity: number }>,
+): Promise<{ source: 'live' | 'mock'; cartTotal: number; itemCount: number }> {
+  try {
+    const res = await fetch('/api/cart/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurantId, items }),
+    });
+    if (!res.ok) throw new Error('Cart sync failed');
+    return (await res.json()) as { source: 'live' | 'mock'; cartTotal: number; itemCount: number };
+  } catch {
+    return { source: 'mock', cartTotal: 0, itemCount: 0 };
+  }
+}
