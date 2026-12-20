@@ -8,6 +8,7 @@ import {
 } from './api/mcpClient';
 import { ConfirmationTrackingScreen } from './components/ConfirmationTrackingScreen';
 import { HostelFeedScreen } from './components/HostelFeedScreen';
+import { LoginScreen } from './components/LoginScreen';
 import { SharedCartScreen } from './components/SharedCartScreen';
 import { SplitPayScreen } from './components/SplitPayScreen';
 import { TopBar } from './components/TopBar';
@@ -16,18 +17,30 @@ import type { Hostel, SquadOrder, Student } from './types/squad';
 
 type Screen = 'feed' | 'cart' | 'split' | 'tracking';
 
+const SESSION_KEY = 'squadcart_session_v1';
+
+function readSessionStudentId(): string | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { studentId?: string };
+    return typeof parsed.studentId === 'string' ? parsed.studentId : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
   const [hostels] = useState<Hostel[]>(() => squadStore.getHostels());
   const [students, setStudents] = useState<Student[]>(() => squadStore.getStudents());
-  const [currentStudentId, setCurrentStudentId] = useState<string>(
-    () => squadStore.getStudents()[0]?.id ?? 'stu_aarav',
+  const [currentStudentId, setCurrentStudentId] = useState<string | null>(() =>
+    readSessionStudentId(),
   );
-  const [activeHostelId, setActiveHostelId] = useState<string>(
-    () => squadStore.getStudents()[0]?.hostelId ?? 'hostel_j',
+  const [restoringSession, setRestoringSession] = useState<boolean>(() =>
+    Boolean(readSessionStudentId()),
   );
-  const [orders, setOrders] = useState<SquadOrder[]>(() =>
-    squadStore.getOrders(activeHostelId),
-  );
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [orders, setOrders] = useState<SquadOrder[]>(() => squadStore.getOrders());
   const [screen, setScreen] = useState<Screen>('feed');
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [mcpStatus, setMcpStatus] = useState<McpStatus>({
@@ -38,15 +51,58 @@ export function App() {
   const [connectingSwiggy, setConnectingSwiggy] = useState(false);
   const [mcpError, setMcpError] = useState<string | null>(null);
 
-  // Subscribe to BroadcastChannel + localStorage updates across tabs
+  const currentStudent = currentStudentId
+    ? students.find((s) => s.id === currentStudentId)
+    : undefined;
+  const activeHostel =
+    hostels.find((h) => h.id === currentStudent?.hostelId) ?? hostels[0];
+  const hostelOrders = currentStudent
+    ? orders.filter((o) => o.hostelId === activeHostel.id)
+    : [];
+
+  // Subscribe to store updates (Supabase Realtime + BroadcastChannel)
   useEffect(() => {
     const refresh = () => {
       setStudents(squadStore.getStudents());
-      setOrders(squadStore.getOrders(activeHostelId));
+      setOrders(squadStore.getOrders());
     };
     refresh();
     return squadStore.subscribe(refresh);
-  }, [activeHostelId]);
+  }, []);
+
+  // Verify persisted session against store (important for Supabase on fresh load)
+  useEffect(() => {
+    const savedId = readSessionStudentId();
+    if (!savedId) {
+      setRestoringSession(false);
+      return;
+    }
+    let cancelled = false;
+    void squadStore
+      .findStudentById(savedId)
+      .then((found) => {
+        if (cancelled) return;
+        if (found) {
+          setStudents(squadStore.getStudents());
+          setCurrentStudentId(found.id);
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+          setCurrentStudentId(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const message =
+          error instanceof Error ? error.message : 'Unable to restore your session.';
+        setSessionError(message);
+      })
+      .finally(() => {
+        if (!cancelled) setRestoringSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Handle OAuth callback params & fetch Swiggy MCP status on mount
   useEffect(() => {
@@ -61,6 +117,22 @@ export function App() {
     }
     void getMcpStatus().then(setMcpStatus);
   }, []);
+
+  const handleLogin = (student: Student) => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ studentId: student.id }));
+    setSessionError(null);
+    setStudents(squadStore.getStudents());
+    setCurrentStudentId(student.id);
+    setScreen('feed');
+    setActiveOrderId(null);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(SESSION_KEY);
+    setCurrentStudentId(null);
+    setScreen('feed');
+    setActiveOrderId(null);
+  };
 
   const handleConnectSwiggy = async () => {
     setMcpError(null);
@@ -79,29 +151,27 @@ export function App() {
     setMcpStatus(next);
   };
 
-  const currentStudent =
-    students.find((s) => s.id === currentStudentId) ?? students[0];
-  const activeHostel =
-    hostels.find((h) => h.id === activeHostelId) ?? hostels[0];
+  if (restoringSession) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-xs font-semibold text-slate-500">
+        Restoring SquadCart session...
+      </div>
+    );
+  }
+
+  if (!currentStudent) {
+    return (
+      <LoginScreen
+        hostels={hostels}
+        onLogin={handleLogin}
+        initialError={sessionError}
+      />
+    );
+  }
+
   const activeOrder = activeOrderId
     ? squadStore.getOrderById(activeOrderId)
     : undefined;
-
-  const handleSelectStudent = (studentId: string) => {
-    setCurrentStudentId(studentId);
-    const stu = students.find((s) => s.id === studentId);
-    if (stu) {
-      setActiveHostelId(stu.hostelId);
-      setScreen('feed');
-      setActiveOrderId(null);
-    }
-  };
-
-  const handleSelectHostel = (hostelId: string) => {
-    setActiveHostelId(hostelId);
-    setScreen('feed');
-    setActiveOrderId(null);
-  };
 
   const handleOpenOrder = (orderId: string) => {
     const order = squadStore.getOrderById(orderId);
@@ -138,12 +208,8 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50">
       <TopBar
-        students={students}
         currentStudent={currentStudent}
-        onSelectStudent={handleSelectStudent}
-        hostels={hostels}
         activeHostel={activeHostel}
-        onSelectHostel={handleSelectHostel}
         mcpStatus={mcpStatus}
         connectingSwiggy={connectingSwiggy}
         mcpError={mcpError}
@@ -151,6 +217,7 @@ export function App() {
         onConnectSwiggy={() => void handleConnectSwiggy()}
         onDisconnectSwiggy={() => void handleDisconnectSwiggy()}
         onResetDemo={handleResetDemo}
+        onLogout={handleLogout}
       />
 
       <main className="mx-auto max-w-md px-4 pt-4">
@@ -159,7 +226,7 @@ export function App() {
             hostel={activeHostel}
             currentStudent={currentStudent}
             students={students}
-            orders={orders}
+            orders={hostelOrders}
             onOpenOrder={handleOpenOrder}
             onCreateOrder={handleCreateOrder}
           />
@@ -207,7 +274,7 @@ export function App() {
             currentStudent={currentStudent}
             onBack={() => setScreen('cart')}
             onConfirmOrder={() => {
-              squadStore.confirmOrder(activeOrder.id);
+              squadStore.confirmOrder(activeOrder.id, currentStudent);
               setScreen('tracking');
             }}
           />

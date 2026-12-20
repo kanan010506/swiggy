@@ -14,6 +14,8 @@ import type {
 export interface SquadStore {
   getHostels(): Hostel[];
   getStudents(): Student[];
+  findStudentById(studentId: string): Promise<Student | undefined>;
+  upsertStudent(student: Student): Promise<Student>;
   getOrders(hostelId?: string): SquadOrder[];
   getOrderById(orderId: string): SquadOrder | undefined;
   createOrder(input: CreateOrderInput): SquadOrder;
@@ -30,7 +32,7 @@ export interface SquadStore {
     cartItemId: string,
     currentStudent: Student,
   ): SquadOrder;
-  confirmOrder(orderId: string): SquadOrder;
+  confirmOrder(orderId: string, currentStudent: Student): SquadOrder;
   advanceOrderStatus(orderId: string): SquadOrder;
   resetDemoData(): void;
   subscribe(listener: () => void): () => void;

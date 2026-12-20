@@ -113,6 +113,21 @@ export const localSquadStore: SquadStore = {
     return loadStudents();
   },
 
+  async findStudentById(studentId: string): Promise<Student | undefined> {
+    return loadStudents().find((s) => s.id === studentId);
+  },
+
+  async upsertStudent(student: Student): Promise<Student> {
+    const students = loadStudents();
+    const idx = students.findIndex((s) => s.id === student.id);
+    const updated =
+      idx >= 0
+        ? students.map((s) => (s.id === student.id ? student : s))
+        : [...students, student];
+    saveStudents(updated);
+    return student;
+  },
+
   getOrders(hostelId?: string): SquadOrder[] {
     const orders = loadOrders();
     const filtered = hostelId ? orders.filter((o) => o.hostelId === hostelId) : orders;
@@ -308,13 +323,16 @@ export const localSquadStore: SquadStore = {
     return nextOrder;
   },
 
-  confirmOrder(orderId: string): SquadOrder {
+  confirmOrder(orderId: string, currentStudent: Student): SquadOrder {
     const orders = loadOrders();
     const idx = orders.findIndex((o) => o.id === orderId);
     if (idx === -1) throw new Error('Order not found');
     const order = orders[idx];
 
     if (order.status !== 'open') return order;
+    if (!order.memberIds.includes(currentStudent.id)) {
+      throw new Error('Permission denied: join this squad before confirming it.');
+    }
 
     const participantIds = Array.from(
       new Set(order.items.map((i) => i.addedBy)),
@@ -367,7 +385,14 @@ export const localSquadStore: SquadStore = {
 
   resetDemoData(): void {
     localStorage.setItem(ORDERS_KEY, JSON.stringify(createSeedOrders()));
-    localStorage.setItem(STUDENTS_KEY, JSON.stringify(SEED_STUDENTS));
+    // Preserve logged-in (non-seed) students while ensuring seed students exist
+    const existing = loadStudents();
+    const seedIds = new Set(SEED_STUDENTS.map((s) => s.id));
+    const customStudents = existing.filter((s) => !seedIds.has(s.id));
+    localStorage.setItem(
+      STUDENTS_KEY,
+      JSON.stringify([...SEED_STUDENTS, ...customStudents]),
+    );
     broadcastUpdate();
   },
 

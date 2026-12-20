@@ -7,7 +7,7 @@
 
 ## Assumptions Made
 1. **Hostels & Drop Points (TIET Patiala)**: Seeded 2 hostels — `Hostel J (Jaggi)` with drop point `Hostel J Main Gate` and `Hostel K (Kasturba)` with drop point `Hostel K Main Gate`.
-2. **Demo Students**: Seeded 4 students (`Aarav Sharma`, `Diya Verma`, `Kabir Singh`, `Mehak Kaur`) assignable via a top-bar dropdown.
+2. **Demo Students**: Keep 4 seeded students (`Aarav Sharma`, `Diya Verma`, `Kabir Singh`, `Mehak Kaur`) in the demo squads. App users sign in independently using a browser-generated SHA-256 student ID; seed students remain available to seed order history and are not selectable identities.
 3. **Closer Bonus (DineCash)**: Whoever adds the item that pushes a squad order's subtotal from `< ₹200` to `>= ₹200` earns the **Closer Bonus** (+25 DineCash points).
 4. **Item Ownership Rules**:
    - Each `CartItem` stores `addedBy` (student ID) and `addedByName`.
@@ -28,6 +28,12 @@
 7. **Hostel Feed & OAuth UX**:
    - The TopBar `"Connect Swiggy"` button calls `/api/mcp/oauth/start?mode=json` to initiate OAuth 2.1 + PKCE, redirects to Swiggy's authorize URL, handles `?mcp_connected=1` / `?mcp_error=...` on return, and displays any real OAuth error in a dismissible banner.
    - Each Hostel Feed card computes estimated delivery savings (`Solo ₹X → ₹Y/student · Save ₹Z`) using the current squad size (or `memberIds.length + 1` if the current student hasn't joined yet), renders overlapping student-initial avatar circles, displays a Gate Drop slot (`order.expiresAt + 20m` rounded to 5 minutes), and shows a direct unlock hint under the progress bar (e.g., `"Add a ₹75 item to unlock"`).
+8. **App-Level Demo Sign-In**:
+   - Sign-in requires a name, a validated 10-digit phone number, and Hostel J or K. The browser uses `crypto.subtle` SHA-256 for the student ID; only the hash and student profile are persisted, never the raw phone number.
+   - A returning hash retains its saved hostel and DineCash, with an explicit keep-name/update-name choice. A new hash creates a student with a room placeholder and zero DineCash.
+   - The session stores only the student ID in localStorage. The top bar shows the logged-in student's name, initials, hostel, and DineCash with logout; student/hostel demo switchers are removed.
+   - Demo reset reseeds squads/items and preserves non-seed students. Supabase startup seeds demo squads even when student rows already exist, keeping the feed populated.
+   - No schema columns were added, so no SQL migration is required.
 
 ## Completed
 - [x] Initialized local git repository, `.gitignore`, and `.env.example`
@@ -41,6 +47,8 @@
 - [x] Verified `npm run build` and `npx tsc --noEmit -p tsconfig.node.json` pass with 0 errors
 - [x] Tested full two-tab flow + ownership rules in browser (`http://localhost:5173/`) with 0 console or network errors
 - [x] Wrote `README.md` with run steps, env variables, Supabase swap guide, and 2-minute demo video script
+- [x] Added app-level demo sign-in, hash-based student IDs, persistent sessions, and logout for Supabase and local stores
+- [x] Documented two-profile live-sync, ownership, DineCash, and returning-phone verification
 
 ## Blockers
 - None. Live Swiggy MCP OAuth requires interactive phone + OTP login, so local/demo runs default cleanly to mock mode as designed.

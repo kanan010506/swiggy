@@ -234,14 +234,25 @@ export function createSupabaseSquadStore(
   }
 
   async function seedDatabase(orders: SquadOrder[], students: Student[]) {
-    await supabase.from('students').upsert(students.map(toStudentRow));
-    await supabase.from('squads').upsert(orders.map(toSquadRow));
+    const studentsResult = await supabase.from('students').upsert(students.map(toStudentRow));
+    if (studentsResult.error) throw studentsResult.error;
+    const squadsResult = await supabase.from('squads').upsert(orders.map(toSquadRow));
+    if (squadsResult.error) throw squadsResult.error;
     const itemRows = orders.flatMap((o) =>
       o.items.map((item) => toItemRow(o.id, item)),
     );
     if (itemRows.length > 0) {
-      await supabase.from('items').upsert(itemRows);
+      const itemsResult = await supabase.from('items').upsert(itemRows);
+      if (itemsResult.error) throw itemsResult.error;
     }
+  }
+
+  function mergeStudents(remoteStudents: Student[], localStudents: Student[]): Student[] {
+    const studentsById = new Map(localStudents.map((student) => [student.id, student]));
+    for (const student of remoteStudents) {
+      studentsById.set(student.id, student);
+    }
+    return Array.from(studentsById.values());
   }
 
   async function hydrateFromSupabase() {
@@ -266,11 +277,17 @@ export function createSupabaseSquadStore(
         const squadRows = (squadsRes.data ?? []) as SquadRow[];
         const itemRows = (itemsRes.data ?? []) as ItemRow[];
 
-        // Auto-seed if database tables are empty on first run
-        if (!hydratedOnce && studentRows.length === 0 && squadRows.length === 0) {
+        cachedStudents = mergeStudents(
+          studentRows.map(toStudent),
+          cachedStudents,
+        );
+
+        // Keep the demo feed available even if students were added before the first seed.
+        if (!hydratedOnce && squadRows.length === 0) {
           const seedOrders = createSeedOrders();
-          await seedDatabase(seedOrders, SEED_STUDENTS);
-          cachedStudents = [...SEED_STUDENTS];
+          const seededStudents = mergeStudents(SEED_STUDENTS, cachedStudents);
+          await seedDatabase(seedOrders, seededStudents);
+          cachedStudents = seededStudents;
           cachedOrders = seedOrders;
           hydratedOnce = true;
           notifyListeners();
@@ -278,10 +295,6 @@ export function createSupabaseSquadStore(
         }
 
         hydratedOnce = true;
-        if (studentRows.length > 0) {
-          cachedStudents = studentRows.map(toStudent);
-        }
-
         const itemsBySquad = new Map<string, CartItem[]>();
         for (const row of itemRows) {
           const list = itemsBySquad.get(row.squad_id) ?? [];
@@ -293,6 +306,8 @@ export function createSupabaseSquadStore(
           toSquadOrder(row, itemsBySquad.get(row.id) ?? []),
         );
         notifyListeners();
+      } catch (error) {
+        console.warn('[SquadCart Supabase] Hydration failed:', error);
       } finally {
         hydratingPromise = null;
       }
@@ -336,6 +351,38 @@ export function createSupabaseSquadStore(
 
     getStudents(): Student[] {
       return cachedStudents;
+    },
+
+    async findStudentById(studentId: string): Promise<Student | undefined> {
+      const { data, error } = await supabase
+        .from('students')
+        .select('*')
+        .eq('id', studentId)
+        .maybeSingle();
+      if (error) {
+        throw new Error(`Unable to look up student profile: ${error.message}`);
+      }
+      if (!data) return undefined;
+
+      const student = toStudent(data as StudentRow);
+      cachedStudents = mergeStudents([student], cachedStudents);
+      persistLocalAndBroadcast();
+      return student;
+    },
+
+    async upsertStudent(student: Student): Promise<Student> {
+      const { data, error } = await supabase
+        .from('students')
+        .upsert(toStudentRow(student))
+        .select('*')
+        .single();
+      if (error) {
+        throw new Error(`Unable to save student profile: ${error.message}`);
+      }
+      const saved = toStudent(data as StudentRow);
+      cachedStudents = mergeStudents([saved], cachedStudents);
+      persistLocalAndBroadcast();
+      return saved;
     },
 
     getOrders(hostelId?: string): SquadOrder[] {
@@ -607,11 +654,14 @@ export function createSupabaseSquadStore(
       return nextOrder;
     },
 
-    confirmOrder(orderId: string): SquadOrder {
+    confirmOrder(orderId: string, currentStudent: Student): SquadOrder {
       const idx = cachedOrders.findIndex((o) => o.id === orderId);
       if (idx === -1) throw new Error('Order not found');
       const order = cachedOrders[idx];
       if (order.status !== 'open') return order;
+      if (!order.memberIds.includes(currentStudent.id)) {
+        throw new Error('Permission denied: join this squad before confirming it.');
+      }
 
       const participantIds = Array.from(
         new Set(order.items.map((i) => i.addedBy)),
@@ -692,16 +742,22 @@ export function createSupabaseSquadStore(
 
     resetDemoData(): void {
       const freshOrders = createSeedOrders();
-      const freshStudents = [...SEED_STUDENTS];
+      const seedIds = new Set(SEED_STUDENTS.map((s) => s.id));
+      const customStudents = cachedStudents.filter((s) => !seedIds.has(s.id));
+      const preservedStudents = [...SEED_STUDENTS, ...customStudents];
       cachedOrders = freshOrders;
-      cachedStudents = freshStudents;
+      cachedStudents = preservedStudents;
       persistLocalAndBroadcast();
 
       void (async () => {
-        await supabase.from('items').delete().neq('id', '');
-        await supabase.from('squads').delete().neq('id', '');
-        await seedDatabase(freshOrders, freshStudents);
-      })();
+        const itemsDelete = await supabase.from('items').delete().neq('id', '');
+        if (itemsDelete.error) throw itemsDelete.error;
+        const squadsDelete = await supabase.from('squads').delete().neq('id', '');
+        if (squadsDelete.error) throw squadsDelete.error;
+        await seedDatabase(freshOrders, preservedStudents);
+      })().catch((error: unknown) => {
+        console.error('[SquadCart Supabase] Demo reset failed:', error);
+      });
     },
 
     subscribe(listener: () => void): () => void {

@@ -1,14 +1,10 @@
-import { AlertCircle, Coins, Link2, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
+import { AlertCircle, Coins, Link2, LogOut, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { McpStatus } from '../api/mcpClient';
 import type { Hostel, Student } from '../types/squad';
 
 interface TopBarProps {
-  students: Student[];
   currentStudent: Student;
-  onSelectStudent: (studentId: string) => void;
-  hostels: Hostel[];
   activeHostel: Hostel;
-  onSelectHostel: (hostelId: string) => void;
   mcpStatus: McpStatus;
   connectingSwiggy: boolean;
   mcpError: string | null;
@@ -16,15 +12,12 @@ interface TopBarProps {
   onConnectSwiggy: () => void;
   onDisconnectSwiggy: () => void;
   onResetDemo: () => void;
+  onLogout: () => void;
 }
 
 export function TopBar({
-  students,
   currentStudent,
-  onSelectStudent,
-  hostels,
   activeHostel,
-  onSelectHostel,
   mcpStatus,
   connectingSwiggy,
   mcpError,
@@ -32,6 +25,7 @@ export function TopBar({
   onConnectSwiggy,
   onDisconnectSwiggy,
   onResetDemo,
+  onLogout,
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -84,45 +78,38 @@ export function TopBar({
             <button
               type="button"
               onClick={onResetDemo}
-              title="Reset demo data"
+              title="Reset demo squads"
               className="rounded-full border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Log out"
+              aria-label="Log out"
+              className="rounded-full border border-slate-200 p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center gap-2">
-          <div className="flex flex-1 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-            <span className="text-[11px] font-semibold text-slate-500">You:</span>
-            <select
-              aria-label="Select demo student"
-              value={currentStudent.id}
-              onChange={(e) => onSelectStudent(e.target.value)}
-              className="w-full bg-transparent text-xs font-semibold text-slate-900 focus:outline-none"
-            >
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.room})
-                </option>
-              ))}
-            </select>
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[10px] font-extrabold text-[#FF5200]">
+              {currentStudent.avatarInitials}
+            </span>
+            <span className="truncate text-xs font-bold text-slate-900">
+              {currentStudent.name}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF5200]" />
-            <select
-              aria-label="Select hostel"
-              value={activeHostel.id}
-              onChange={(e) => onSelectHostel(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-slate-900 focus:outline-none"
-            >
-              {hostels.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.shortName}
-                </option>
-              ))}
-            </select>
+          <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+            <MapPin className="h-3.5 w-3.5 text-[#FF5200]" />
+            <span className="text-xs font-semibold text-slate-900">
+              {activeHostel.shortName}
+            </span>
           </div>
         </div>
 

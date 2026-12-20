@@ -8,6 +8,7 @@ Campus outlets often require a **₹200 minimum** for hostel delivery, while sol
 
 ## Features Implemented
 - **Hostel Feed**: Live open squad orders for your hostel (`Hostel J` / `Hostel K`), progress bars toward the ₹200 minimum, item/student counts, countdown timer, and **"Start a Squad Order"** restaurant picker.
+- **Demo Sign-In**: Enter a name, 10-digit phone number, and hostel. The number is masked in the field and hashed with SHA-256 in the browser for the student ID; the raw number is not sent to Supabase or saved in browser storage. Returning IDs keep their saved hostel and DineCash, and can update their name. This is a demo identity flow, not real authentication.
 - **Shared Cart + Item Ownership**:
   - Live sync across browser tabs via `BroadcastChannel` + `localStorage`.
   - Smart minimum nudge (e.g., *"₹75 away — add Double Cheese Maggi (₹75)?"* with one-tap add).
@@ -16,6 +17,16 @@ Campus outlets often require a **₹200 minimum** for hostel delivery, while sol
 - **Auto-Split & Pay**: Per-person itemized breakdown, equal delivery fee split, and simulated confirmation (never places a real order).
 - **Confirmation & Gate Tracking**: Single hostel-gate drop point, 4-stage delivery timeline, and a unique 4-digit Gate Collection PIN per student.
 - **Swiggy MCP Backend (`server/`)**: Node/Express server using `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport`) for `https://mcp.swiggy.com/food` with OAuth 2.1 + PKCE and automatic fallback to realistic TIET Patiala mock data (`Live MCP` vs `Mock` badge).
+
+### Sign-In and Live Sync Test
+With Supabase configured, open SquadCart in two separate browser profiles (for example, a normal window and a private window) and sign in with two different 10-digit phone numbers. Use the same hostel in both profiles:
+
+1. In profile A, start a squad and add an item. In profile B, open the same hostel feed and join that squad; the order and cart should sync through Supabase Realtime.
+2. Add another item from profile B. Profile A should see it as locked/read-only. Profile B can edit or remove its own item; only the squad host can remove another student's item.
+3. Confirm a squad after reaching the minimum. The Closer Bonus goes to the student whose item crossed the minimum, and DineCash should update for that student in both profiles.
+4. Log out of one profile and sign in with its same phone number again. It should return to the same student ID/profile and saved hostel; choosing a different entered name offers to keep the saved name or update it.
+
+The demo `localSquadStore` fallback works without Supabase, but its storage is browser-profile-local and does not provide cross-profile live sync.
 
 ---
 
@@ -61,7 +72,7 @@ All persistence and live sync lives behind the `SquadStore` interface in [`src/s
 - If either variable is missing, SquadCart automatically falls back to `localSquadStore` (`localStorage` + `BroadcastChannel`), so the demo never breaks.
 
 ### Supabase SQL Schema
-Run this SQL in your Supabase **SQL Editor** to create the `students`, `squads`, and `items` tables and enable Realtime:
+Run this SQL in your Supabase **SQL Editor** to create the `students`, `squads`, and `items` tables and enable Realtime. App-level demo sign-in uses the existing `students.id` text primary key for the SHA-256 student ID, so no additional columns or migration are required.
 
 ```sql
 create table if not exists public.students (
@@ -111,7 +122,7 @@ create table if not exists public.items (
 -- Enable Supabase Realtime on squads, items, and students
 alter publication supabase_realtime add table public.squads, public.items, public.students;
 
--- Demo RLS policies (SquadCart uses mock student-dropdown auth)
+-- Demo RLS policies (demo sign-in is not Supabase Auth)
 alter table public.students enable row level security;
 alter table public.squads enable row level security;
 alter table public.items enable row level security;
@@ -128,14 +139,14 @@ create policy "Demo full access on items" on public.items for all using (true) w
 **[0:00 – 0:20] The Problem**
 > "At TIET Patiala, late-night cravings hit hard—but most outlets on Swiggy have a ₹200 minimum for hostel delivery, while a solo student only wants a ₹75 Maggi or ₹30 chai. Asking 'anyone ordering?' in a 200-person WhatsApp group rarely works, so orders die. Meet **SquadCart**."
 
-**[0:20 – 0:45] Screen 1 — Hostel Feed (Tab 1: Aarav, Hostel J)**
-> "Here's Aarav in Hostel J. He opens SquadCart and immediately sees live open squad orders for Hostel J Main Gate—like Chai Sutta Bar at ₹125 out of ₹200, just ₹75 away, with a +25 DineCash Closer Bonus up for grabs."
+**[0:20 – 0:45] Screen 1 — Hostel Feed (Profile 1: Riya, Hostel J)**
+> "Riya signs in with her phone number; SquadCart keeps only its SHA-256 student ID, name, and hostel profile. She sees the seeded demo orders in Hostel J and starts a squad of her own."
 
-**[0:45 – 1:20] Screen 2 — Two-Tab Live Sync & Item Ownership (Tab 2: Kabir)**
-> "Now let's open a second tab as Kabir in the same hostel. Kabir joins Chai Sutta Bar. Notice he sees Aarav's sandwich and Diya's chai as **locked**—he can't edit someone else's food. Kabir adds his own Chai (kept on his own line) and taps the smart nudge to add Double Cheese Maggi. Instantly, both tabs sync live: ₹230/₹200 unlocked, and Kabir earns the Closer Bonus! Meanwhile, as host, Aarav can remove an item with a quick confirmation step."
+**[0:45 – 1:20] Screen 2 — Two-Profile Live Sync & Item Ownership (Profile 2: Neel)**
+> "In a second browser profile, Neel signs in with a different phone number and joins Riya's squad. Both profiles sync live. Neel sees Riya's items as **locked**, adds his own items, and can edit only his own. When his item crosses the minimum, Neel earns the Closer Bonus; Riya, as host, can remove Neel's item only with a confirmation step."
 
 **[1:20 – 1:40] Screen 3 — Auto-Split & Pay**
-> "One tap to **Split & Pay**: SquadCart splits the ₹24 delivery fee equally—just ₹8 per student instead of ₹24—and shows each person's exact total."
+> "One tap to **Split & Pay**: SquadCart splits the delivery fee among the students who added items and shows each person's exact total."
 
 **[1:40 – 2:00] Screen 4 — One Drop & Gate PINs**
 > "Confirming simulates the group order safely. Everyone gets a single drop point—Hostel J Main Gate—a live delivery timeline, and their own 4-digit collection PIN so pickup at the gate is effortless. Built on Swiggy MCP with OAuth 2.1 + PKCE and instant mock fallback. That's SquadCart!"
