@@ -1,4 +1,4 @@
-import { Coins, MapPin, RotateCcw, Sparkles } from 'lucide-react';
+import { AlertCircle, Coins, Link2, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { McpStatus } from '../api/mcpClient';
 import type { Hostel, Student } from '../types/squad';
 
@@ -10,6 +10,11 @@ interface TopBarProps {
   activeHostel: Hostel;
   onSelectHostel: (hostelId: string) => void;
   mcpStatus: McpStatus;
+  connectingSwiggy: boolean;
+  mcpError: string | null;
+  onDismissMcpError: () => void;
+  onConnectSwiggy: () => void;
+  onDisconnectSwiggy: () => void;
   onResetDemo: () => void;
 }
 
@@ -21,6 +26,11 @@ export function TopBar({
   activeHostel,
   onSelectHostel,
   mcpStatus,
+  connectingSwiggy,
+  mcpError,
+  onDismissMcpError,
+  onConnectSwiggy,
+  onDisconnectSwiggy,
   onResetDemo,
 }: TopBarProps) {
   return (
@@ -36,21 +46,28 @@ export function TopBar({
                 <span className="text-base font-extrabold tracking-tight text-slate-900">
                   SquadCart
                 </span>
-                <span
-                  title={mcpStatus.reason}
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                    mcpStatus.mode === 'live'
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      mcpStatus.mode === 'live' ? 'bg-emerald-500' : 'bg-amber-500'
-                    }`}
-                  />
-                  {mcpStatus.mode === 'live' ? 'Live MCP' : 'Mock'}
-                </span>
+                {mcpStatus.mode === 'live' ? (
+                  <button
+                    type="button"
+                    onClick={onDisconnectSwiggy}
+                    title="Connected to Swiggy MCP (click to disconnect)"
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 transition hover:bg-emerald-200"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Live MCP
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={connectingSwiggy}
+                    onClick={onConnectSwiggy}
+                    title={mcpStatus.reason}
+                    className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF5200] transition hover:bg-[#FF5200] hover:text-white disabled:opacity-60"
+                  >
+                    <Link2 className="h-2.5 w-2.5" />
+                    {connectingSwiggy ? 'Connecting...' : 'Connect Swiggy'}
+                  </button>
+                )}
               </div>
               <p className="text-[11px] font-medium text-slate-500">TIET Patiala · Foodies</p>
             </div>
@@ -108,6 +125,25 @@ export function TopBar({
             </select>
           </div>
         </div>
+
+        {mcpError && (
+          <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
+            <div className="flex items-start gap-1.5">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
+              <span>
+                <strong>Swiggy OAuth error:</strong> {mcpError}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss OAuth error"
+              onClick={onDismissMcpError}
+              className="rounded p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-800"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

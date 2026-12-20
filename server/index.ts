@@ -27,9 +27,16 @@ app.get('/api/mcp/status', (_req, res) => {
   res.json(getMcpStatus());
 });
 
-app.get('/api/mcp/oauth/start', async (_req, res) => {
+app.get('/api/mcp/oauth/start', async (req, res) => {
+  const wantsJson =
+    req.query.mode === 'json' ||
+    req.headers.accept?.includes('application/json');
   try {
     const { authorizeUrl } = await startOAuthFlow();
+    if (wantsJson) {
+      res.json({ authorizeUrl });
+      return;
+    }
     res.redirect(authorizeUrl);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'OAuth start failed';

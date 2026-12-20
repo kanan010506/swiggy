@@ -19,6 +19,7 @@ import type { Hostel, SquadOrder, Student } from '../types/squad';
 interface HostelFeedScreenProps {
   hostel: Hostel;
   currentStudent: Student;
+  students: Student[];
   orders: SquadOrder[];
   onOpenOrder: (orderId: string) => void;
   onCreateOrder: (restaurant: RestaurantDto) => void;
@@ -31,8 +32,19 @@ function formatTimeLeft(expiresAt: number, now: number): string {
   return `${mins}m left`;
 }
 
+function formatGateDropSlot(expiresAt: number): string {
+  const targetMs = expiresAt + 20 * 60_000;
+  const roundedMs = Math.ceil(targetMs / (5 * 60_000)) * (5 * 60_000);
+  return new Date(roundedMs).toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function HostelFeedScreen({
   hostel,
+  currentStudent,
+  students,
   orders,
   onOpenOrder,
   onCreateOrder,
@@ -131,6 +143,22 @@ export function HostelFeedScreen({
             const remaining = Math.max(0, order.minOrderAmount - subtotal);
             const itemCount = order.items.reduce((sum, i) => sum + i.quantity, 0);
             const unlocked = remaining === 0;
+            const memberStudents = order.memberIds.map((id) => {
+              const found = students.find((s) => s.id === id);
+              return (
+                found ?? {
+                  id,
+                  name: 'Student',
+                  avatarInitials: 'ST',
+                }
+              );
+            });
+            const projectedCount = order.memberIds.includes(currentStudent.id)
+              ? Math.max(1, order.memberIds.length)
+              : order.memberIds.length + 1;
+            const splitDelivery = Math.round(order.deliveryFee / projectedCount);
+            const deliverySaved = Math.max(0, order.deliveryFee - splitDelivery);
+            const dropSlot = formatGateDropSlot(order.expiresAt);
 
             return (
               <div
@@ -144,13 +172,19 @@ export function HostelFeedScreen({
                     </h3>
                     <p className="text-xs text-slate-500">{order.restaurantCuisine}</p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                    <Clock className="h-3 w-3 text-[#FF5200]" />
-                    {formatTimeLeft(order.expiresAt, now)}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                      <Clock className="h-3 w-3 text-[#FF5200]" />
+                      {formatTimeLeft(order.expiresAt, now)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+                      <MapPin className="h-3 w-3 text-[#FF5200]" />
+                      Gate drop {dropSlot}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Progress Bar */}
+                {/* Progress Bar + Unlock Hint */}
                 <div className="mt-3">
                   <div className="flex items-center justify-between text-xs font-semibold">
                     <span className={unlocked ? 'text-emerald-600' : 'text-slate-800'}>
@@ -168,18 +202,51 @@ export function HostelFeedScreen({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
+                  <p className="mt-1 text-[11px] font-medium text-slate-600">
+                    {unlocked
+                      ? 'Minimum unlocked — ready to split & confirm!'
+                      : `Add a ₹${remaining} item to unlock`}
+                  </p>
                 </div>
 
-                {/* Meta + Closer Bonus */}
+                {/* Delivery Savings Callout */}
+                <div className="mt-2.5 flex items-center justify-between rounded-xl bg-emerald-50/70 px-2.5 py-1.5 text-[11px]">
+                  <span className="font-medium text-slate-700">
+                    Delivery:{' '}
+                    <span className="line-through text-slate-400">₹{order.deliveryFee}</span>{' '}
+                    <strong className="text-emerald-700">₹{splitDelivery}/student</strong>
+                  </span>
+                  <span className="font-bold text-emerald-700">
+                    Save ₹{deliverySaved}
+                  </span>
+                </div>
+
+                {/* Avatars + Meta + Closer Bonus */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex items-center">
+                      {memberStudents.slice(0, 4).map((m) => (
+                        <span
+                          key={m.id}
+                          title={m.name}
+                          className="-ml-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-orange-100 text-[10px] font-bold text-[#FF5200] first:ml-0"
+                        >
+                          {m.avatarInitials}
+                        </span>
+                      ))}
+                      {memberStudents.length > 4 && (
+                        <span className="-ml-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-slate-200 text-[10px] font-bold text-slate-700">
+                          +{memberStudents.length - 4}
+                        </span>
+                      )}
+                    </div>
                     <span className="inline-flex items-center gap-1 font-medium">
                       <ShoppingBag className="h-3.5 w-3.5 text-slate-400" />
                       {itemCount} {itemCount === 1 ? 'item' : 'items'}
                     </span>
                     <span className="inline-flex items-center gap-1 font-medium">
                       <Users className="h-3.5 w-3.5 text-slate-400" />
-                      {order.memberIds.length} {order.memberIds.length === 1 ? 'student' : 'students'}
+                      {order.memberIds.length}
                     </span>
                   </div>
                   {!unlocked ? (

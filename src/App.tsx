@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getMcpStatus, type McpStatus, type RestaurantDto } from './api/mcpClient';
+import {
+  disconnectMcp,
+  getMcpStatus,
+  startSwiggyOAuth,
+  type McpStatus,
+  type RestaurantDto,
+} from './api/mcpClient';
 import { ConfirmationTrackingScreen } from './components/ConfirmationTrackingScreen';
 import { HostelFeedScreen } from './components/HostelFeedScreen';
 import { SharedCartScreen } from './components/SharedCartScreen';
@@ -29,6 +35,8 @@ export function App() {
     mode: 'mock',
     reason: 'Checking Swiggy MCP...',
   });
+  const [connectingSwiggy, setConnectingSwiggy] = useState(false);
+  const [mcpError, setMcpError] = useState<string | null>(null);
 
   // Subscribe to BroadcastChannel + localStorage updates across tabs
   useEffect(() => {
@@ -40,10 +48,36 @@ export function App() {
     return squadStore.subscribe(refresh);
   }, [activeHostelId]);
 
-  // Fetch Swiggy MCP status once on mount
+  // Handle OAuth callback params & fetch Swiggy MCP status on mount
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const errParam = params.get('mcp_error');
+    const connectedParam = params.get('mcp_connected');
+    if (errParam) {
+      setMcpError(errParam);
+    }
+    if (errParam || connectedParam) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
     void getMcpStatus().then(setMcpStatus);
   }, []);
+
+  const handleConnectSwiggy = async () => {
+    setMcpError(null);
+    setConnectingSwiggy(true);
+    const result = await startSwiggyOAuth();
+    if (result.ok) {
+      window.location.href = result.authorizeUrl;
+      return;
+    }
+    setConnectingSwiggy(false);
+    setMcpError(result.error);
+  };
+
+  const handleDisconnectSwiggy = async () => {
+    const next = await disconnectMcp();
+    setMcpStatus(next);
+  };
 
   const currentStudent =
     students.find((s) => s.id === currentStudentId) ?? students[0];
@@ -111,6 +145,11 @@ export function App() {
         activeHostel={activeHostel}
         onSelectHostel={handleSelectHostel}
         mcpStatus={mcpStatus}
+        connectingSwiggy={connectingSwiggy}
+        mcpError={mcpError}
+        onDismissMcpError={() => setMcpError(null)}
+        onConnectSwiggy={() => void handleConnectSwiggy()}
+        onDisconnectSwiggy={() => void handleDisconnectSwiggy()}
         onResetDemo={handleResetDemo}
       />
 
@@ -119,6 +158,7 @@ export function App() {
           <HostelFeedScreen
             hostel={activeHostel}
             currentStudent={currentStudent}
+            students={students}
             orders={orders}
             onOpenOrder={handleOpenOrder}
             onCreateOrder={handleCreateOrder}

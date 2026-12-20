@@ -25,6 +25,9 @@
    - Backend uses `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport`) targeting `https://mcp.swiggy.com/food` with OAuth 2.1 + PKCE support (tokens kept server-side).
    - Automatic fallback to realistic TIET Patiala mock data (both server-side and client-side in `src/api/mcpClient.ts`) when OAuth is not connected.
    - **Hard Safety Limit**: Checkout, order placement, payment, and cancellation tools are strictly blocked. Order confirmation is 100% simulated.
+7. **Hostel Feed & OAuth UX**:
+   - The TopBar `"Connect Swiggy"` button calls `/api/mcp/oauth/start?mode=json` to initiate OAuth 2.1 + PKCE, redirects to Swiggy's authorize URL, handles `?mcp_connected=1` / `?mcp_error=...` on return, and displays any real OAuth error in a dismissible banner.
+   - Each Hostel Feed card computes estimated delivery savings (`Solo ₹X → ₹Y/student · Save ₹Z`) using the current squad size (or `memberIds.length + 1` if the current student hasn't joined yet), renders overlapping student-initial avatar circles, displays a Gate Drop slot (`order.expiresAt + 20m` rounded to 5 minutes), and shows a direct unlock hint under the progress bar (e.g., `"Add a ₹75 item to unlock"`).
 
 ## Completed
 - [x] Initialized local git repository, `.gitignore`, and `.env.example`
@@ -33,6 +36,7 @@
 - [x] Implemented `SquadStore` interface + `localSquadStore` (`localStorage` + `BroadcastChannel` live multi-tab sync)
 - [x] Implemented `supabaseSquadStore` (`@supabase/supabase-js` + Realtime `postgres_changes` + automatic fallback to `localSquadStore`)
 - [x] Built all 4 core screens (Hostel Feed, Shared Cart, Split & Pay, Confirmation & Tracking)
+- [x] Enhanced Hostel Feed cards (delivery savings, member avatars, gate drop slot, unlock hint) and added Connect Swiggy OAuth button + error banner
 - [x] Implemented and enforced item ownership rules in `SquadStore`, `localSquadStore`, and `SharedCartScreen`
 - [x] Verified `npm run build` and `npx tsc --noEmit -p tsconfig.node.json` pass with 0 errors
 - [x] Tested full two-tab flow + ownership rules in browser (`http://localhost:5173/`) with 0 console or network errors

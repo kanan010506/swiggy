@@ -49,6 +49,29 @@ export async function disconnectMcp(): Promise<McpStatus> {
   return (await res.json()) as McpStatus;
 }
 
+export async function startSwiggyOAuth(): Promise<
+  { ok: true; authorizeUrl: string } | { ok: false; error: string }
+> {
+  try {
+    const res = await fetch('/api/mcp/oauth/start?mode=json', {
+      headers: { Accept: 'application/json' },
+    });
+    const data = (await res.json()) as { authorizeUrl?: string; error?: string };
+    if (!res.ok || !data.authorizeUrl) {
+      return {
+        ok: false,
+        error: data.error || `OAuth start failed (HTTP ${res.status})`,
+      };
+    }
+    return { ok: true, authorizeUrl: data.authorizeUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to reach SquadCart API for OAuth',
+    };
+  }
+}
+
 export async function fetchRestaurants(
   addressId: string,
   query = '',
