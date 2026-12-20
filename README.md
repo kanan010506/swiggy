@@ -38,6 +38,8 @@ cp .env.example .env
 | `SWIGGY_MCP_URL` | `https://mcp.swiggy.com/food` | Swiggy Food MCP Streamable HTTP endpoint |
 | `SWIGGY_OAUTH_REDIRECT_URI` | `http://localhost:3001/api/mcp/oauth/callback` | OAuth 2.1 PKCE callback URL |
 | `SWIGGY_MCP_ACCESS_TOKEN` | *(optional)* | Pre-obtained Bearer token for headless MCP testing |
+| `VITE_SUPABASE_URL` | *(optional)* | Supabase project URL (falls back to `localSquadStore` if missing) |
+| `VITE_SUPABASE_ANON_KEY` | *(optional)* | Supabase anon/public key (falls back to `localSquadStore` if missing) |
 
 ### 3. Run locally (Frontend + Backend)
 ```bash
@@ -53,16 +55,71 @@ npm run build
 
 ---
 
-## How to Switch to Supabase Later
-All persistence and live sync lives behind the `SquadStore` interface in [`src/store/SquadStore.ts`](src/store/SquadStore.ts):
-1. Create a new `src/store/supabaseSquadStore.ts` implementing `SquadStore` (`getHostels`, `getStudents`, `getOrders`, `createOrder`, `joinOrder`, `addItem`, `updateItem`, `removeItem`, `confirmOrder`, `advanceOrderStatus`, `subscribe`).
-2. Keep the `updateItem` (owner-only) and `removeItem` (owner or host) checks inside your Supabase store/RLS policies so ownership rules cannot be bypassed.
-3. Replace `BroadcastChannel` in `subscribe()` with Supabase Realtime (`supabase.channel(...).on('postgres_changes', ...)`).
-4. Swap the single export in [`src/store/index.ts`](src/store/index.ts):
-   ```ts
-   export const squadStore: SquadStore = supabaseSquadStore;
-   ```
-No UI components need to change.
+## How to Enable Supabase Realtime
+All persistence and live sync lives behind the `SquadStore` interface in [`src/store/SquadStore.ts`](src/store/SquadStore.ts). [`src/store/supabaseSquadStore.ts`](src/store/supabaseSquadStore.ts) is already wired up in [`src/store/index.ts`](src/store/index.ts):
+- If `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set in `.env`, SquadCart automatically uses `supabaseSquadStore` with Supabase Realtime (`postgres_changes` on `squads`, `items`, and `students`).
+- If either variable is missing, SquadCart automatically falls back to `localSquadStore` (`localStorage` + `BroadcastChannel`), so the demo never breaks.
+
+### Supabase SQL Schema
+Run this SQL in your Supabase **SQL Editor** to create the `students`, `squads`, and `items` tables and enable Realtime:
+
+```sql
+create table if not exists public.students (
+  id text primary key,
+  name text not null,
+  hostel_id text not null,
+  room text not null,
+  avatar_initials text not null,
+  dine_cash integer not null default 0
+);
+
+create table if not exists public.squads (
+  id text primary key,
+  hostel_id text not null,
+  drop_point text not null,
+  restaurant_id text not null,
+  restaurant_name text not null,
+  restaurant_cuisine text not null,
+  delivery_fee integer not null,
+  min_order_amount integer not null default 200,
+  creator_student_id text not null,
+  creator_name text not null,
+  member_ids jsonb not null default '[]'::jsonb,
+  closer_student_id text,
+  closer_student_name text,
+  closer_bonus_points integer not null default 25,
+  status text not null default 'open',
+  expires_at bigint not null,
+  created_at bigint not null,
+  placed_at bigint,
+  collection_codes jsonb
+);
+
+create table if not exists public.items (
+  id text primary key,
+  squad_id text not null references public.squads(id) on delete cascade,
+  item_id text not null,
+  name text not null,
+  price integer not null,
+  quantity integer not null,
+  is_veg boolean not null default true,
+  added_by text not null,
+  added_by_name text not null,
+  added_at bigint not null
+);
+
+-- Enable Supabase Realtime on squads, items, and students
+alter publication supabase_realtime add table public.squads, public.items, public.students;
+
+-- Demo RLS policies (SquadCart uses mock student-dropdown auth)
+alter table public.students enable row level security;
+alter table public.squads enable row level security;
+alter table public.items enable row level security;
+
+create policy "Demo full access on students" on public.students for all using (true) with check (true);
+create policy "Demo full access on squads" on public.squads for all using (true) with check (true);
+create policy "Demo full access on items" on public.items for all using (true) with check (true);
+```
 
 ---
 

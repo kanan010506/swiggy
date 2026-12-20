@@ -16,7 +16,12 @@
    - Same menu items added by different students remain separate lines so each student owns their own quantity.
    - The squad host (`order.creatorStudentId === currentStudent.id`) can remove any item after an inline confirmation step (`Cancel` / `Confirm Remove`).
    - Enforced in both `localSquadStore.updateItem` (owner-only) and `localSquadStore.removeItem` (owner or host) so rules cannot be bypassed from the UI and carry over to Supabase.
-5. **Swiggy MCP Integration**:
+5. **Supabase Store (`src/store/supabaseSquadStore.ts`)**:
+   - Implemented `SquadStore` using `@supabase/supabase-js` against `students`, `squads`, and `items` tables with an optimistic in-memory cache + Supabase Realtime `postgres_changes` subscriptions so the UI stays synchronous and responsive while syncing live across tabs and devices.
+   - Kept owner-only `updateItem` and owner/host `removeItem` enforcement inside `supabaseSquadStore` (matching `localSquadStore`).
+   - Auto-seeds `students`, `squads`, and `items` if the database tables are empty on first load, and `resetDemoData()` resets both the local cache and Supabase tables.
+   - `src/store/index.ts` reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` and automatically falls back to `localSquadStore` if either is missing.
+6. **Swiggy MCP Integration**:
    - Backend uses `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport`) targeting `https://mcp.swiggy.com/food` with OAuth 2.1 + PKCE support (tokens kept server-side).
    - Automatic fallback to realistic TIET Patiala mock data (both server-side and client-side in `src/api/mcpClient.ts`) when OAuth is not connected.
    - **Hard Safety Limit**: Checkout, order placement, payment, and cancellation tools are strictly blocked. Order confirmation is 100% simulated.
@@ -26,6 +31,7 @@
 - [x] Scaffolded Vite + React + TypeScript + Tailwind CSS frontend (`#FF5200` Swiggy orange, mobile-first)
 - [x] Built Node/Express + `@modelcontextprotocol/sdk` backend (`server/`) with OAuth 2.1 PKCE and mock fallback
 - [x] Implemented `SquadStore` interface + `localSquadStore` (`localStorage` + `BroadcastChannel` live multi-tab sync)
+- [x] Implemented `supabaseSquadStore` (`@supabase/supabase-js` + Realtime `postgres_changes` + automatic fallback to `localSquadStore`)
 - [x] Built all 4 core screens (Hostel Feed, Shared Cart, Split & Pay, Confirmation & Tracking)
 - [x] Implemented and enforced item ownership rules in `SquadStore`, `localSquadStore`, and `SharedCartScreen`
 - [x] Verified `npm run build` and `npx tsc --noEmit -p tsconfig.node.json` pass with 0 errors

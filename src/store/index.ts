@@ -1,8 +1,18 @@
 import type { OrderSplitSummary, PersonSplit, SquadOrder, Student } from '../types/squad';
 import { localSquadStore } from './localSquadStore';
+import { createSupabaseSquadStore } from './supabaseSquadStore';
 import type { SquadStore } from './SquadStore';
 
-export const squadStore: SquadStore = localSquadStore;
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+export const squadStore: SquadStore =
+  supabaseUrl && supabaseAnonKey
+    ? createSupabaseSquadStore(supabaseUrl, supabaseAnonKey)
+    : localSquadStore;
+
 export type { SquadStore };
 
 export function computeOrderSplit(
